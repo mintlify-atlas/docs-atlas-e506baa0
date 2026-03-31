@@ -1,0 +1,211 @@
+---
+title: "Artifact Schemas"
+description: "Complete file structure, JSON schemas, and validation rules for all task artifacts under .agent/tasks/TASK_ID/."
+---
+
+Every task managed by the workflow stores its artifacts inside the repository under `.agent/tasks/<TASK_ID>/`. This page documents the required file structure, the JSON schemas for `evidence.json` and `verdict.json`, and the `problems.md` format.
+
+## File structure
+
+```text
+.agent/tasks/TASK_ID/
+  spec.md
+  evidence.md
+  evidence.json
+  raw/
+    build.txt
+    test-unit.txt
+    test-integration.txt
+    lint.txt
+    screenshot-1.png
+  verdict.json
+  problems.md
+```
+
+All files are created as placeholders by `init` and are progressively populated by `freeze`, `build`/`evidence`, `verify`, and `fix`.
+
+## evidence.json schema
+
+`evidence.json` is written by the builder (or evidence-only subagent) and read by the fresh verifier.
+
+### Required top-level keys
+
+<ResponseField name="task_id" type="string" required>
+  Must match the `<TASK_ID>` used when `init` was run. The validation script checks this for consistency.
+</ResponseField>
+
+<ResponseField name="overall_status" type="string" required>
+  Aggregate status across all acceptance criteria. Allowed values: `PASS`, `FAIL`, `UNKNOWN`. Must be `PASS` only if every AC entry is `PASS`.
+</ResponseField>
+
+<ResponseField name="acceptance_criteria" type="array" required>
+  Array of per-AC objects. Each object must include `id`, `text`, `status`, `proof`, and `gaps`.
+
+  <Expandable title="acceptance_criteria item properties">
+    <ResponseField name="id" type="string" required>
+      Criterion label, e.g. `"AC1"`, `"AC2"`.
+    </ResponseField>
+    <ResponseField name="text" type="string" required>
+      Full criterion text from `spec.md`.
+    </ResponseField>
+    <ResponseField name="status" type="string" required>
+      `PASS`, `FAIL`, or `UNKNOWN`.
+    </ResponseField>
+    <ResponseField name="proof" type="array" required>
+      List of proof objects. Every `PASS` must cite at least one proof entry. Each proof object typically includes `type`, `path`, `command`, `exit_code`, and `summary`.
+    </ResponseField>
+    <ResponseField name="gaps" type="array" required>
+      Explanation of why the criterion is not proven. Required for `FAIL` and `UNKNOWN`. May be empty for `PASS`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="changed_files" type="array" required>
+  List of file paths modified during the build phase.
+</ResponseField>
+
+<ResponseField name="commands_for_fresh_verifier" type="array" required>
+  Commands the verifier should rerun independently to reproduce evidence.
+</ResponseField>
+
+<ResponseField name="known_gaps" type="array" required>
+  Any evidence gaps that apply at the overall level, not tied to a single AC.
+</ResponseField>
+
+### Allowed status values
+
+| Value     | Meaning                                    |
+| --------- | ------------------------------------------ |
+| `PASS`    | Criterion proven with concrete citations   |
+| `FAIL`    | Criterion contradicted or incomplete       |
+| `UNKNOWN` | Criterion cannot be verified locally       |
+
+### Complete example
+
+```json
+{
+  "task_id": "my-task",
+  "overall_status": "UNKNOWN",
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "text": "Describe the criterion",
+      "status": "UNKNOWN",
+      "proof": [
+        {
+          "type": "command",
+          "path": ".agent/tasks/my-task/raw/test-unit.txt",
+          "command": "npm test -- --runInBand",
+          "exit_code": 0,
+          "summary": "Targeted unit tests passed."
+        }
+      ],
+      "gaps": []
+    }
+  ],
+  "changed_files": [],
+  "commands_for_fresh_verifier": [],
+  "known_gaps": []
+}
+```
+
+## verdict.json schema
+
+`verdict.json` is written by the fresh verifier and read by the fixer (if needed).
+
+### Required top-level keys
+
+<ResponseField name="task_id" type="string" required>
+  Must match the `<TASK_ID>`. The validation script checks this for consistency.
+</ResponseField>
+
+<ResponseField name="overall_verdict" type="string" required>
+  Aggregate verdict. Allowed values: `PASS`, `FAIL`, `UNKNOWN`. Must be `PASS` only if every criterion entry is `PASS`.
+</ResponseField>
+
+<ResponseField name="criteria" type="array" required>
+  Array of per-AC verdict objects. Each must include `id`, `status`, and `reason`.
+
+  <Expandable title="criteria item properties">
+    <ResponseField name="id" type="string" required>
+      Criterion label, e.g. `"AC1"`.
+    </ResponseField>
+    <ResponseField name="status" type="string" required>
+      `PASS`, `FAIL`, or `UNKNOWN`.
+    </ResponseField>
+    <ResponseField name="reason" type="string" required>
+      One-line explanation of the verdict for this criterion.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="commands_run" type="array" required>
+  Commands the verifier ran during independent verification.
+</ResponseField>
+
+<ResponseField name="artifacts_used" type="array" required>
+  Evidence bundle artifacts the verifier read.
+</ResponseField>
+
+### Allowed status values
+
+| Value     | Meaning                                            |
+| --------- | -------------------------------------------------- |
+| `PASS`    | Criterion proven in the current codebase           |
+| `FAIL`    | Criterion contradicted, broken, or incomplete      |
+| `UNKNOWN` | Criterion cannot be verified locally               |
+
+### Complete example
+
+```json
+{
+  "task_id": "my-task",
+  "overall_verdict": "UNKNOWN",
+  "criteria": [
+    {
+      "id": "AC1",
+      "status": "UNKNOWN",
+      "reason": "Not yet verified."
+    }
+  ],
+  "commands_run": [],
+  "artifacts_used": []
+}
+```
+
+## problems.md format
+
+`problems.md` is written by the verifier when the overall verdict is not `PASS`. For every non-`PASS` criterion, the file must contain a dedicated section with all of the following:
+
+| Section                  | Description                                                                 |
+| ------------------------ | --------------------------------------------------------------------------- |
+| Criterion id and text    | The `AC1`/`AC2`/... label and full criterion text from `spec.md`            |
+| Status                   | `FAIL` or `UNKNOWN`                                                         |
+| Why it is not proven     | What evidence is missing, contradicted, or unverifiable                     |
+| Minimal reproduction steps | The smallest sequence of commands or actions that reproduce the failure   |
+| Expected vs actual       | Expected behavior or state versus what was observed                         |
+| Affected files           | File paths relevant to the failure                                          |
+| Smallest safe fix        | Minimal change that would satisfy this criterion without regressing others  |
+| Corrective hint          | 1–3 sentences guiding the fixer toward the correct solution                 |
+
+## Validation script
+
+Run the bundled validation script from inside the repository to check all task artifacts at once:
+
+```bash
+python3 "$SKILL_PATH/scripts/task_loop.py" validate --task-id <TASK_ID>
+```
+
+The script checks:
+
+- Required file presence — all files under `.agent/tasks/<TASK_ID>/` must exist
+- JSON parseability — `evidence.json` and `verdict.json` must be valid JSON
+- Top-level key presence — all required keys must be present in each JSON file
+- Allowed status values — `overall_status`, `overall_verdict`, and per-criterion statuses must be `PASS`, `FAIL`, or `UNKNOWN`
+- Task ID consistency — `task_id` inside each JSON file must match the `--task-id` argument
+
+The script exits with code `0` when all checks pass and code `1` when any check fails.
+
+<Tip>
+  Run `python3 "$SKILL_PATH/scripts/task_loop.py" status --task-id <TASK_ID>` for a quick human-readable summary of current artifact state without strict validation.
+</Tip>

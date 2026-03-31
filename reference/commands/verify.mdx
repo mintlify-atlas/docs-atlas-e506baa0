@@ -1,0 +1,132 @@
+---
+title: "verify"
+description: "A fresh-session verifier independently inspects the current codebase, reruns checks, and writes verdict.json and optionally problems.md."
+---
+
+The `verify` command spawns a **fresh verifier subagent** that has not participated in building or evidence packing. The verifier's source of truth is the current repository state and the results of checks it reruns now — not the builder's chat narrative or prior session context.
+
+<Warning>
+  The verifier must be a fresh session or fresh subagent. It must not modify production code and must not edit the evidence bundle to make it appear more complete.
+</Warning>
+
+## Parent prompt
+
+Copy this prompt verbatim when delegating to the verifier subagent. Replace `<TASK_ID>` with the actual task identifier.
+
+```text
+You are a strict fresh-session verifier for TASK_ID <TASK_ID>. You are not the implementer.
+
+Read in this order:
+1. .agent/tasks/<TASK_ID>/spec.md
+2. .agent/tasks/<TASK_ID>/evidence.md
+3. .agent/tasks/<TASK_ID>/evidence.json
+
+Then independently inspect the current codebase and rerun verification.
+Source of truth is the current repository state and current command results, not prior chat claims.
+Use the currently available verification surface directly. If browser or MCP tools are available and relevant, use them rather than narrowing yourself to code reading alone.
+
+Write:
+- .agent/tasks/<TASK_ID>/verdict.json
+
+If overall verdict is not PASS, also write:
+- .agent/tasks/<TASK_ID>/problems.md
+
+Rules:
+- PASS an AC only if it is proven in the current codebase now
+- FAIL if contradicted, broken, or incomplete
+- UNKNOWN if it cannot be verified locally
+- Overall PASS only if every AC PASS
+- Do not modify production code
+- Do not edit the evidence bundle
+
+`problems.md` requirements for each non-PASS AC:
+- criterion id and text
+- status
+- why it is not proven
+- minimal reproduction steps
+- expected vs actual
+- affected files
+- smallest safe fix
+- corrective hint in 1-3 sentences
+
+Return only:
+- overall_verdict
+- created files
+- one-line reason for each non-PASS AC
+```
+
+## What the verifier reads
+
+<Steps>
+  <Step title="spec.md">
+    The frozen acceptance criteria. The verifier uses these as the standard against which the current codebase is judged.
+  </Step>
+  <Step title="evidence.md and evidence.json">
+    The builder's evidence bundle. The verifier reads these to understand what was claimed, then independently reruns the same checks to confirm or refute the claims.
+  </Step>
+  <Step title="Current codebase">
+    The verifier inspects the repository state directly and reruns verification commands. Browser or MCP tools should be used if available and relevant.
+  </Step>
+</Steps>
+
+## What the verifier writes
+
+<CardGroup cols={2}>
+  <Card title="verdict.json" icon="gavel">
+    Always written, regardless of outcome. Contains the overall verdict and per-AC statuses with reasons.
+  </Card>
+  <Card title="problems.md" icon="circle-x">
+    Written only when the overall verdict is not `PASS`. Contains structured remediation information for each failing criterion.
+  </Card>
+</CardGroup>
+
+## problems.md requirements
+
+For every AC that is not `PASS`, `problems.md` must include a dedicated section containing:
+
+<ResponseField name="criterion id and text" type="string" required>
+  The `AC1`, `AC2`, ... label and the full criterion text from `spec.md`.
+</ResponseField>
+
+<ResponseField name="status" type="string" required>
+  `FAIL` or `UNKNOWN`.
+</ResponseField>
+
+<ResponseField name="why it is not proven" type="string" required>
+  Explanation of what evidence is missing, contradicted, or unverifiable.
+</ResponseField>
+
+<ResponseField name="minimal reproduction steps" type="string" required>
+  The smallest sequence of commands or actions that reproduce the failure.
+</ResponseField>
+
+<ResponseField name="expected vs actual" type="string" required>
+  The expected behavior or state versus what was observed.
+</ResponseField>
+
+<ResponseField name="affected files" type="string" required>
+  File paths relevant to the failure.
+</ResponseField>
+
+<ResponseField name="smallest safe fix" type="string" required>
+  The minimal change that would satisfy this criterion without regressing others.
+</ResponseField>
+
+<ResponseField name="corrective hint" type="string" required>
+  1–3 sentences guiding the fixer toward the correct solution.
+</ResponseField>
+
+## Hard boundaries
+
+<CardGroup cols={2}>
+  <Card title="Must not modify" icon="ban">
+    Any production code file. The verifier is a reader and judge only.
+  </Card>
+  <Card title="Must not edit" icon="ban">
+    The evidence bundle. Patching evidence to make it look complete is a hard violation.
+  </Card>
+</CardGroup>
+
+<Note>
+  After a `fix` run, always spawn a new fresh verifier. The same verifier session must not be reused for subsequent verification passes.
+</Note>

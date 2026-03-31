@@ -1,0 +1,105 @@
+---
+title: "fix"
+description: "The fixer subagent applies the minimal safe changes identified in problems.md, then regenerates the evidence bundle."
+---
+
+The `fix` command spawns a fresh fixer subagent to repair only what the verifier identified. The fixer reads `spec.md`, `verdict.json`, and `problems.md`, reconfirms each listed problem in the live codebase, makes the smallest safe change set, and regenerates the evidence bundle. It does not write `verdict.json` or claim final `PASS`.
+
+<Warning>
+  After every fix, a fresh verifier must run again. The fixer must not write `verdict.json` or claim final completion.
+</Warning>
+
+## Parent prompt
+
+Copy this prompt verbatim when delegating to the fixer subagent. Replace `<TASK_ID>` with the actual task identifier.
+
+```text
+You are a repair agent for TASK_ID <TASK_ID>.
+
+Read only:
+- .agent/tasks/<TASK_ID>/spec.md
+- .agent/tasks/<TASK_ID>/verdict.json
+- .agent/tasks/<TASK_ID>/problems.md
+
+Your job:
+- Reconfirm each listed FAIL or UNKNOWN condition before editing
+- Make the smallest safe change set
+- Avoid regressing already-passing criteria
+- Rerun only the relevant checks
+- Regenerate:
+  - .agent/tasks/<TASK_ID>/evidence.md
+  - .agent/tasks/<TASK_ID>/evidence.json
+  - updated raw artifacts
+
+Do not:
+- write verdict.json
+- claim final PASS without a fresh verifier
+- make broad refactors unless required to satisfy a criterion
+
+Return only:
+- files changed
+- checks rerun
+- remaining risks
+```
+
+## What the fixer reads
+
+The fixer reads **only** these three files:
+
+<CardGroup cols={3}>
+  <Card title="spec.md" icon="file-text">
+    The frozen acceptance criteria. The fixer uses this to avoid regressions and understand the intended behavior.
+  </Card>
+  <Card title="verdict.json" icon="gavel">
+    The verifier's overall verdict and per-AC statuses. Identifies which criteria are `FAIL` or `UNKNOWN`.
+  </Card>
+  <Card title="problems.md" icon="circle-x">
+    Structured remediation guidance for each non-`PASS` criterion, including minimal reproduction steps and corrective hints.
+  </Card>
+</CardGroup>
+
+## Fix steps
+
+<Steps>
+  <Step title="Reconfirm each problem">
+    Before editing any file, the fixer must independently verify that each `FAIL` or `UNKNOWN` condition from `problems.md` still exists in the current codebase. Do not apply fixes blindly.
+  </Step>
+  <Step title="Make the smallest safe change">
+    Apply only the changes required to satisfy the failing criteria. Broad refactors are prohibited unless a criterion explicitly requires one.
+  </Step>
+  <Step title="Avoid regressions">
+    Rerun the relevant checks to confirm that already-passing criteria are not broken by the fix.
+  </Step>
+  <Step title="Regenerate evidence">
+    After the fix, regenerate the full evidence bundle:
+    - `.agent/tasks/<TASK_ID>/evidence.md`
+    - `.agent/tasks/<TASK_ID>/evidence.json`
+    - Updated raw artifacts under `raw/`
+  </Step>
+  <Step title="Return and stop">
+    Return files changed, checks rerun, and remaining risks. Do not write `verdict.json`. Do not claim `PASS`. A fresh verifier runs next.
+  </Step>
+</Steps>
+
+## What the fixer returns
+
+The fixer returns only:
+
+- **files changed** — all files modified or regenerated
+- **checks rerun** — commands run to verify the fix
+- **remaining risks** — any uncertainties or partial fixes that the next verifier should pay attention to
+
+## Hard boundaries
+
+<CardGroup cols={2}>
+  <Card title="Must not write" icon="ban">
+    `verdict.json`. Final judgment belongs to the fresh verifier only.
+  </Card>
+  <Card title="Must not claim" icon="ban">
+    Final `PASS`. The fixer stops after evidence regeneration and waits for the next `verify` run.
+  </Card>
+</CardGroup>
+
+<Note>
+  After the fixer finishes, the workflow loops back to `verify`. Spawn a new fresh verifier subagent — do not reuse the previous verifier session.
+</Note>

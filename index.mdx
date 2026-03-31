@@ -1,97 +1,60 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Repo Task Proof Loop"
+description: "A spec-driven workflow skill for AI coding agents that enforces a strict spec-freeze → build → evidence → verify → fix loop with repo-local proof artifacts."
 ---
 
-## Setting up
+Repo Task Proof Loop is a workflow skill for non-trivial coding tasks. It installs into your repository, creates a durable task folder with all required artifacts, sets up role-specific subagents for both Codex and Claude Code, and drives a strict proof loop from spec to verified completion.
 
-Get your documentation site up and running in minutes.
+Every task produces repo-local proof in `.agent/tasks/<TASK_ID>/` — a frozen spec, build evidence, raw artifacts, and a fresh-session verdict. The workflow never claims completion unless every acceptance criterion is independently verified as `PASS`.
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Initialize your first task and run the full proof loop in minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Install the skill for Codex, Claude Code, or both
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="book" href="/concepts/workflow">
+    Understand the spec-freeze → build → evidence → verify → fix loop
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="CLI Reference" icon="terminal" href="/reference/cli-overview">
+    Full reference for the bundled `task_loop.py` script
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## How it works
 
-Everything you need to create world-class documentation.
+<Steps>
+  <Step title="Initialize the task">
+    Run `init` to create `.agent/tasks/<TASK_ID>/` with all required artifacts and install project-scoped subagent files for Codex and Claude Code.
+  </Step>
+  <Step title="Freeze the spec">
+    A spec-freezer subagent reads your task description and writes `spec.md` with explicit acceptance criteria (AC1, AC2, …), constraints, and non-goals. No production code is touched.
+  </Step>
+  <Step title="Build and pack evidence">
+    A builder subagent implements the task against the frozen spec, then packs `evidence.md`, `evidence.json`, and raw build artifacts into the task folder.
+  </Step>
+  <Step title="Verify with a fresh session">
+    A fresh verifier subagent independently reruns checks, judges each acceptance criterion, and writes `verdict.json`. If any criterion fails, `problems.md` is written with actionable fix guidance.
+  </Step>
+  <Step title="Fix and re-verify until PASS">
+    A fixer subagent applies the smallest safe change set from `problems.md`. A fresh verifier runs again. The loop repeats until every criterion is `PASS`.
+  </Step>
+</Steps>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Key features
 
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="Role-separated subagents" icon="users">
+    Spec-freezer, builder, verifier, and fixer are distinct roles — preventing self-justification bias and making failures easy to localize.
+  </Card>
+  <Card title="Repo-local proof" icon="folder">
+    All artifacts stay inside the repository under `.agent/tasks/<TASK_ID>/`. Task state is fully auditable and resumable.
+  </Card>
+  <Card title="Codex and Claude Code support" icon="robot">
+    Installs project-scoped subagent files for both Codex (`.codex/agents/`) and Claude Code (`.claude/agents/`).
+  </Card>
+  <Card title="Acceptance criteria tracking" icon="check">
+    Every criterion is independently graded `PASS`, `FAIL`, or `UNKNOWN` in `evidence.json` and `verdict.json`.
+  </Card>
+</CardGroup>

@@ -1,0 +1,155 @@
+---
+title: "Subagent Roles"
+description: "The four workflow roles, their installed files, hard boundaries, invocation patterns, and the flat delegation principle."
+---
+
+The workflow installs four narrow, role-specific subagent templates into the repository. Each role has a defined purpose, a fixed set of files it may read and write, and hard boundaries it must not cross. Keeping roles separate prevents self-justification, makes failures easier to localize, and ensures that implementation, judgment, and correction remain distinct concerns.
+
+## Installed files
+
+<Tabs>
+  <Tab title="Codex">
+    ```text
+    .codex/agents/task-spec-freezer.toml
+    .codex/agents/task-builder.toml
+    .codex/agents/task-verifier.toml
+    .codex/agents/task-fixer.toml
+    ```
+  </Tab>
+  <Tab title="Claude Code">
+    ```text
+    .claude/agents/task-spec-freezer.md
+    .claude/agents/task-builder.md
+    .claude/agents/task-verifier.md
+    .claude/agents/task-fixer.md
+    ```
+  </Tab>
+</Tabs>
+
+The agent files are intentionally narrow and role-specific. They are created by `init` and may be refreshed by re-running `init`.
+
+<Note>
+  In Claude Code, if `init` just created or refreshed `.claude/agents/*` during a running session, start a new Claude Code session before relying on the updated agents. Use `/agents` to inspect what is currently available.
+</Note>
+
+## Role definitions
+
+<AccordionGroup>
+  <Accordion title="task-spec-freezer">
+    **Purpose:** Freeze the task into `.agent/tasks/<TASK_ID>/spec.md`.
+
+    **Hard boundaries:**
+    - May read repo guidance (`AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/**/*.md`) and the minimum relevant code needed to clarify the spec
+    - Must not change production code
+    - Must not write `verdict.json`, `problems.md`, `evidence.md`, or `evidence.json`
+  </Accordion>
+
+  <Accordion title="task-builder">
+    **Purpose:** Implement the task and later pack evidence.
+
+    **Modes:** `BUILD` and `EVIDENCE`
+
+    **Hard boundaries:**
+    - In `BUILD` mode: implement against the spec; must not write `verdict.json` or `problems.md`
+    - In `EVIDENCE` mode: do not change production code; pack artifacts only
+  </Accordion>
+
+  <Accordion title="task-verifier">
+    **Purpose:** Fresh-session verification against the current codebase.
+
+    **Hard boundaries:**
+    - Must not edit production code
+    - Must not patch the evidence bundle to make it look complete
+    - Must write `verdict.json`
+    - Must write `problems.md` only when the overall verdict is not `PASS`
+  </Accordion>
+
+  <Accordion title="task-fixer">
+    **Purpose:** Repair only what the verifier identified.
+
+    **Hard boundaries:**
+    - Must reread `spec.md`, `verdict.json`, and `problems.md` before editing
+    - Must reconfirm each listed problem in the live codebase before applying a fix
+    - Must regenerate `evidence.md`, `evidence.json`, and raw artifacts after the fix
+    - Must not write `verdict.json` or claim final sign-off
+  </Accordion>
+</AccordionGroup>
+
+## Invocation patterns
+
+<Tabs>
+  <Tab title="Codex">
+    Use explicit delegation language. The parent asks Codex to spawn exactly one named child, waits for it to complete, then continues to the next step. Never spawn a child before `init <TASK_ID>` has finished and `.agent/tasks/<TASK_ID>/spec.md` exists.
+
+    **Suggested delegation shape:**
+
+    ```text
+    Spawn one `task-spec-freezer` agent for TASK_ID <TASK_ID>. Wait for it. Tell it to freeze the spec in .agent/tasks/<TASK_ID>/spec.md using the repo guidance and the task source.
+    ```
+
+    Repeat the same pattern for `task-builder`, `task-verifier`, and `task-fixer`.
+
+    <Note>
+      In Codex, explicitly ask for subagents. Do not assume they spawn automatically.
+    </Note>
+  </Tab>
+  <Tab title="Claude Code">
+    Use the installed project subagents from `.claude/agents/`. The parent explicitly selects the named agent or instructs Claude to use that agent for the next step.
+
+    **Key surfaces:**
+    - `/agents` — inspect the available agents in the current session
+    - `claude --agent <name>` — start a direct single-agent session when you intentionally want the main thread to be that role
+
+    **Suggested delegation shape:**
+
+    ```text
+    Use the `task-verifier` agent for TASK_ID <TASK_ID>. It must be a fresh verifier pass against the current codebase and must write verdict.json and, if needed, problems.md.
+    ```
+
+    For large tasks, prefer one child per role rather than a single general-purpose child. Agent template descriptions should read as trigger conditions (starting with `Use this agent when...`) so Claude can delegate more reliably.
+  </Tab>
+</Tabs>
+
+## Same-session evidence packing
+
+The preferred pattern for the build and evidence phases is:
+
+<Steps>
+  <Step title="Spawn task-builder">
+    The parent spawns exactly one `task-builder` subagent and sends the BUILD prompt.
+  </Step>
+  <Step title="Let it implement">
+    The builder implements the task against the frozen spec and returns files changed, checks run, and open risks.
+  </Step>
+  <Step title="Continue with EVIDENCE in the same session">
+    Without spawning a new child, send the EVIDENCE follow-up prompt to the same builder session. The builder then packs evidence using the command outputs already available in its context.
+  </Step>
+</Steps>
+
+In Claude Code, the same-session follow-up is the default path. Only run a second `task-builder` child with an explicit `EVIDENCE-ONLY` prompt if the original builder session is unavailable or you intentionally discarded it.
+
+## Why roles stay separate
+
+The workflow is designed to keep three concerns apart:
+
+<CardGroup cols={3}>
+  <Card title="Implementation" icon="hammer">
+    The builder makes changes to production code. It is the only role permitted to do so.
+  </Card>
+  <Card title="Judgment" icon="gavel">
+    The verifier independently assesses whether the implementation satisfies the spec. A fresh session prevents it from being influenced by the builder's narrative.
+  </Card>
+  <Card title="Correction" icon="wrench">
+    The fixer applies targeted repairs identified by the verifier. Reading only the verifier's output keeps the fix scope minimal.
+  </Card>
+</CardGroup>
+
+Separating these concerns reduces self-justification (a builder cannot approve its own work) and makes failures easier to localize (a failing verdict points to the implementation or spec, not to a blended session that did both).
+
+## Flat delegation principle
+
+The parent orchestrator should select each role directly, one at a time:
+
+- Spawn spec-freezer → wait → spawn builder → wait → (evidence in same session) → spawn verifier → wait → (if not PASS) spawn fixer → wait → spawn verifier again → repeat
+
+Do not ask one custom task agent to spawn another. Keep delegation depth flat. This makes the workflow easier to observe, interrupt, and resume.

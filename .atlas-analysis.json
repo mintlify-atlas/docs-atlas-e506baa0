@@ -1,0 +1,110 @@
+{
+  "projectType": "framework",
+  "projectName": "Repo Task Proof Loop",
+  "projectDescription": "A spec-driven workflow skill for AI coding agents that enforces a strict spec-freeze → build → evidence → verify → fix loop with repo-local proof artifacts and role-separated subagents.",
+  "theme": "luma",
+  "primaryColor": "#4F46E5",
+  "lightColor": "#EEF2FF",
+  "darkColor": "#312E81",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/workflow",
+              "concepts/task-artifacts",
+              "concepts/subagents",
+              "concepts/spec-freeze"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/new-task",
+              "guides/continue-task",
+              "guides/check-task",
+              "guides/troubleshooting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "CLI Reference",
+            "pages": [
+              "reference/cli-overview",
+              "reference/init",
+              "reference/validate",
+              "reference/status"
+            ]
+          },
+          {
+            "group": "Workflow Commands",
+            "pages": [
+              "reference/commands/freeze",
+              "reference/commands/build",
+              "reference/commands/evidence",
+              "reference/commands/verify",
+              "reference/commands/fix"
+            ]
+          },
+          {
+            "group": "Schemas & Templates",
+            "pages": [
+              "reference/schemas",
+              "reference/subagent-roles"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Strict spec-freeze → build → evidence → verify → fix workflow loop",
+    "Repo-local task artifacts stored under .agent/tasks/<TASK_ID>/",
+    "Role-separated subagents (spec-freezer, builder, verifier, fixer)",
+    "Support for both Codex and Claude Code project-scoped subagents",
+    "Bundled Python CLI for init, validate, and status operations",
+    "Acceptance criteria (AC1, AC2, ...) tracked through evidence.json and verdict.json",
+    "Fresh-session verification to prevent self-justification bias",
+    "Managed workflow blocks auto-inserted into AGENTS.md and CLAUDE.md"
+  ],
+  "publicApiSurface": [
+    "scripts/task_loop.py init --task-id <TASK_ID>",
+    "scripts/task_loop.py validate --task-id <TASK_ID>",
+    "scripts/task_loop.py status --task-id <TASK_ID>",
+    "Skill command: init <TASK_ID>",
+    "Skill command: freeze <TASK_ID>",
+    "Skill command: build <TASK_ID>",
+    "Skill command: evidence <TASK_ID>",
+    "Skill command: verify <TASK_ID>",
+    "Skill command: fix <TASK_ID>",
+    "Skill command: run <TASK_ID>",
+    "Skill command: status <TASK_ID>",
+    ".agent/tasks/<TASK_ID>/spec.md",
+    ".agent/tasks/<TASK_ID>/evidence.json",
+    ".agent/tasks/<TASK_ID>/verdict.json",
+    ".agent/tasks/<TASK_ID>/problems.md",
+    ".codex/agents/task-spec-freezer.toml",
+    ".codex/agents/task-builder.toml",
+    ".codex/agents/task-verifier.toml",
+    ".codex/agents/task-fixer.toml",
+    ".claude/agents/task-spec-freezer.md",
+    ".claude/agents/task-builder.md",
+    ".claude/agents/task-verifier.md",
+    ".claude/agents/task-fixer.md"
+  ]
+}

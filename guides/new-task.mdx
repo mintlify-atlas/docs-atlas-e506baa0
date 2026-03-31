@@ -1,0 +1,116 @@
+---
+title: "Starting a New Task"
+description: "How to initialize a brand-new repo-local task when no initialized task exists yet."
+---
+
+Use this guide when no initialized task exists yet and you want to create the repo-local proof folder, install subagents, and update workflow guidance before any implementation begins.
+
+## Start New Task prompt
+
+Copy this prompt into your agent session, then replace `...` with either `Task file: <path/to/task-file.md>` or the task text pasted on the following lines.
+
+```text
+Use $repo-task-proof-loop to initialize a new repo-local task for the work below. Seed the task from this request, install or refresh the project-scoped subagents, update the managed workflow guidance, and stop after init completes. Do not start build yet.
+...
+```
+
+## Step-by-step initialization
+
+<Steps>
+  <Step title="Set SKILL_PATH">
+    Set `SKILL_PATH` to the installed skill directory before running any CLI commands.
+
+    <Tabs>
+      <Tab title="Codex">
+        ```bash
+        SKILL_PATH=.agents/skills/repo-task-proof-loop
+        ```
+      </Tab>
+      <Tab title="Claude Code">
+        ```bash
+        SKILL_PATH=.claude/skills/repo-task-proof-loop
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Run init">
+    Run `init` from the repository root. Provide either a task file or inline task text.
+
+    <CodeGroup>
+
+    ```bash From a task file
+    python3 "$SKILL_PATH/scripts/task_loop.py" init \
+      --task-id feature-auth-hardening \
+      --task-file docs/tasks/auth-hardening.md
+    ```
+
+    ```bash From inline text
+    python3 "$SKILL_PATH/scripts/task_loop.py" init \
+      --task-id feature-auth-hardening \
+      --task-text "Implement auth hardening for session refresh and logout."
+    ```
+
+    </CodeGroup>
+
+    The initializer will:
+    - Resolve the repo root
+    - Create `.agent/tasks/<TASK_ID>/` with all required artifact files
+    - Install project-scoped subagent files into `.codex/agents/` and `.claude/agents/`
+    - Insert or refresh managed workflow blocks in `AGENTS.md` and the repo's Claude guide file
+  </Step>
+
+  <Step title="Confirm artifacts exist">
+    After `init` completes, verify that the task folder and `spec.md` are present before continuing.
+
+    ```bash
+    python3 "$SKILL_PATH/scripts/task_loop.py" status \
+      --task-id feature-auth-hardening
+    ```
+
+    You should see all entries under `required_files_present` set to `true` and `.agent/tasks/feature-auth-hardening/spec.md` present on disk.
+  </Step>
+
+  <Step title="Run Continue Existing Task">
+    Once init is confirmed, proceed to build using the [Continue Existing Task](/guides/continue-task) guide.
+  </Step>
+</Steps>
+
+<Note>
+  `init` always comes before build. Do not skip it or overlap it with `freeze`, `build`, `evidence`, `verify`, `fix`, or any child-agent spawning.
+</Note>
+
+## Guide file options
+
+Control which guide files the initializer creates or updates with `--guides`:
+
+| Value | Behavior |
+|-------|----------|
+| `auto` | Preserves existing guide files; creates the product-native guide when installing that product's agents |
+| `agents` | Creates or updates `AGENTS.md` only |
+| `claude` | Creates or updates the Claude guide file only |
+| `both` | Creates or updates both `AGENTS.md` and the Claude guide file |
+| `none` | Skips guide file changes entirely |
+
+With `--guides auto`, the initializer ensures `CLAUDE.md` exists whenever Claude agents are being installed and `AGENTS.md` exists whenever Codex agents are being installed.
+
+## Subagent installation options
+
+Control which project-scoped subagent sets are installed with `--install-subagents`:
+
+| Value | Behavior |
+|-------|----------|
+| `both` | Installs Codex agents under `.codex/agents/` and Claude agents under `.claude/agents/` (default) |
+| `codex` | Installs Codex agents only |
+| `claude` | Installs Claude agents only |
+| `none` | Skips subagent installation |
+
+## Example with options
+
+```bash
+python3 "$SKILL_PATH/scripts/task_loop.py" init \
+  --task-id feature-auth-hardening \
+  --task-file docs/tasks/auth-hardening.md \
+  --guides auto \
+  --install-subagents both
+```

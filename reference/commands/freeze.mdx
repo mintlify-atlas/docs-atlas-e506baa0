@@ -1,0 +1,106 @@
+---
+title: "freeze"
+description: "The spec-freezer subagent creates or refines spec.md from the task source and repo guidance. No production code is touched."
+---
+
+The `freeze` command assigns one spec-freezer subagent to turn the raw task text into a verifiable, unambiguous specification stored at `.agent/tasks/<TASK_ID>/spec.md`. All downstream commands — `build`, `evidence`, `verify`, and `fix` — treat this file as the single source of truth for acceptance criteria.
+
+<Warning>
+  The spec-freezer must not change any production code, and must not write `verdict.json`, `evidence.json`, `evidence.md`, or `problems.md`.
+</Warning>
+
+## Parent prompt
+
+Copy this prompt verbatim when delegating to the spec-freezer subagent. Replace `<TASK_ID>` with the actual task identifier.
+
+```text
+You are in SPEC FREEZE mode for TASK_ID <TASK_ID>.
+
+Read:
+- .agent/tasks/<TASK_ID>/spec.md
+- AGENTS.md if present
+- CLAUDE.md if present
+- .claude/CLAUDE.md if present
+- relevant .claude/rules/**/*.md files if present
+- any user-provided task file or inline task text
+- only the minimum relevant code needed to freeze the spec
+
+Write or update:
+- .agent/tasks/<TASK_ID>/spec.md
+
+Requirements:
+- Preserve the original task statement
+- Produce explicit acceptance criteria labeled AC1, AC2, ...
+- Include constraints
+- Include non-goals
+- Add a concise verification plan
+- Resolve ambiguity narrowly and list assumptions
+- Do not change production code
+- Do not write evidence, verdict, or problems files
+```
+
+## What the spec-freezer reads
+
+<AccordionGroup>
+  <Accordion title="Task artifacts">
+    - `.agent/tasks/<TASK_ID>/spec.md` — the seeded placeholder created by `init`, which may already contain the original task statement
+    - Any user-provided task file or inline task text passed to the parent
+  </Accordion>
+  <Accordion title="Repo guidance">
+    - `AGENTS.md` if present
+    - `CLAUDE.md` if present
+    - `.claude/CLAUDE.md` if present
+    - Relevant `.claude/rules/**/*.md` files if present
+  </Accordion>
+  <Accordion title="Code (minimum)">
+    Only the minimum relevant production code needed to clarify ambiguity and freeze the spec. No broad codebase exploration.
+  </Accordion>
+</AccordionGroup>
+
+## What the spec-freezer writes
+
+The spec-freezer writes or updates a single file:
+
+```text
+.agent/tasks/<TASK_ID>/spec.md
+```
+
+## spec.md requirements
+
+A frozen `spec.md` must contain at least:
+
+<Steps>
+  <Step title="Original task statement">
+    The user's task preserved verbatim or with only formatting changes. Never rewritten.
+  </Step>
+  <Step title="Acceptance criteria">
+    Explicit, individually verifiable criteria labeled `AC1`, `AC2`, `AC3`, ... Each criterion must be independently provable by a fresh verifier.
+  </Step>
+  <Step title="Constraints">
+    Technical, scoping, or compatibility requirements that bound the implementation.
+  </Step>
+  <Step title="Non-goals">
+    Explicit list of what the task does not include. Prevents scope creep during build.
+  </Step>
+  <Step title="Verification plan">
+    A concise plan describing how each acceptance criterion will be verified — commands to run, files to inspect, or behaviors to observe.
+  </Step>
+  <Step title="Assumptions">
+    Ambiguities resolved narrowly. Each assumption should be stated explicitly so the verifier can challenge it if necessary.
+  </Step>
+</Steps>
+
+## Hard boundaries
+
+<CardGroup cols={2}>
+  <Card title="Must not touch" icon="ban">
+    Any production code file in the repository.
+  </Card>
+  <Card title="Must not write" icon="ban">
+    `verdict.json`, `problems.md`, `evidence.md`, or `evidence.json`.
+  </Card>
+</CardGroup>
+
+<Note>
+  Run `init` and confirm `.agent/tasks/<TASK_ID>/spec.md` exists before invoking the spec-freezer. Never overlap `init` with `freeze` or any other command.
+</Note>
